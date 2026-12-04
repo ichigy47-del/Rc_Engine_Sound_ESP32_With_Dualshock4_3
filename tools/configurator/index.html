@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RC Configurator</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#eef1ee, #171b19);
+  --panel: light-dark(#fff, #202623);
+  --ink: light-dark(#1b2420, #e6ece8);
+  --soft: light-dark(#58655e, #9dada4);
+  --line: light-dark(#d5dcd7, #353e39);
+  --accent: light-dark(#1f7a55, #5cc797);
+  --on-accent: light-dark(#fff, #0e1a14);
+  --warn: light-dark(#9a4b00, #f0b067);
+  --bad: light-dark(#b3261e, #ff9d94);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
+header { position: sticky; top: 0; z-index: 2; background: var(--panel); border-bottom: 1px solid var(--line); }
+.bar { max-width: 1040px; margin: auto; padding: 12px 20px; display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+.car { flex: 1 1 280px; min-width: 0; }
+.car b { display: block; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+nav { max-width: 1040px; margin: auto; padding: 0 12px; display: flex; overflow-x: auto; }
+nav button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; padding: 9px 12px; white-space: nowrap; color: var(--soft); }
+nav button[aria-selected=true] { border-color: var(--accent); color: var(--ink); font-weight: 600; }
+main { max-width: 1040px; margin: auto; padding: 22px 20px 70px; }
+h2 { font-size: 19px; margin: 30px 0 4px; }
+h2:first-child { margin-top: 0; }
+h3 { font-size: 15px; margin: 0 0 10px; }
+p { margin: 4px 0 14px; max-width: 68ch; }
+.soft, small { color: var(--soft); }
+small { font-size: 13px; }
+.warn { color: var(--warn); }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: 14px; }
+button, select, input { font: inherit; color: inherit; }
+button, select, input[type=text], input[type=number], input[type=search] { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 11px; max-width: 100%; }
+button { cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type=range], input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
+input[type=range] { width: 100%; }
+input[type=checkbox] { width: 18px; height: 18px; flex: none; }
+input[type=number] { width: 96px; }
+input[type=search] { width: 100%; margin-bottom: 14px; }
+.line { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+.row:first-of-type { border-top: 0; }
+.row small { display: block; overflow-wrap: anywhere; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 14px; align-items: start; }
+.two .panel { margin: 0; }
+.vehicles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 8px; margin-bottom: 18px; }
+.vehicles button { text-align: left; padding: 10px 12px; }
+.vehicles button[aria-pressed=true] { border: 2px solid var(--accent); padding: 9px 11px; }
+.vehicles small { display: block; }
+.choice { display: flex; gap: 9px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
+.choice input { margin-top: 4px; }
+.slider { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; margin-bottom: 12px; }
+.slider output { font-variant-numeric: tabular-nums; }
+.slider .line { grid-column: 1 / -1; flex-wrap: nowrap; }
+.slider .line button { padding: 2px 11px; }
+.slot { grid-template-columns: 130px minmax(0, 1fr) auto auto; }
+.slot select { width: 100%; }
+.field { margin-bottom: 14px; }
+.field > label { display: block; font-weight: 600; margin-bottom: 4px; }
+canvas { width: 100%; height: 110px; display: block; background: var(--bg); border-radius: 6px; margin-bottom: 10px; }
+summary { cursor: pointer; font-weight: 600; }
+#message { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 8px; max-width: min(600px, 92vw); z-index: 5; }
+#message.bad { background: var(--bad); }
+dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); width: min(720px, 94vw); padding: 20px; }
+dialog::backdrop { background: #0008; }
+dialog pre { max-height: 40vh; overflow: auto; background: var(--bg); padding: 10px; border-radius: 6px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+progress { width: 100%; accent-color: var(--accent); }
+@media (max-width: 620px) { .slot { grid-template-columns: minmax(0, 1fr) auto auto; } .slot > :first-child { grid-column: 1 / -1; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="car"><b id="carName">Loading…</b><small id="pending"></small></div>
+    <select id="port" aria-label="USB port of the car"></select>
+    <button class="main" id="upload">Upload to car</button>
+  </div>
+  <nav role="tablist" id="tabs"></nav>
+</header>
+
+<main>
+  <section id="vehicle">
+    <h2>Choose a vehicle</h2>
+    <p class="soft">This sets the engine sounds, the gearbox and how the car drives.</p>
+    <input type="search" id="vehicleSearch" placeholder="Search, for example Jeep, V8 or truck" aria-label="Search vehicles">
+    <div id="vehicleList"></div>
+  </section>
+
+  <section id="remote">
+    <h2>Remote</h2>
+    <div class="panel" id="remoteType"></div>
+    <div id="remoteOptions"></div>
+  </section>
+
+  <section id="adjust">
+    <h2>Adjust the car</h2>
+    <p class="soft">Connect the car with a USB cable. Changes work immediately, without a new upload.</p>
+    <p class="warn">Lift the driven wheels off the ground first.</p>
+    <div class="line" style="margin-bottom:16px"><button class="main" id="connect">Connect</button><button id="saveBoard" disabled>Save in the car</button><button id="resetBoard" disabled>Back to defaults</button><small id="boardInfo"></small></div>
+    <div class="two" id="live"></div>
+  </section>
+
+  <section id="sounds">
+    <h2>Sounds of this vehicle</h2>
+    <p class="soft">Choose another sound for any of these. 0 % volume means it is switched off.</p>
+    <div class="panel" id="slots"></div>
+
+    <h2>Make a new sound</h2>
+    <div class="two">
+      <div class="panel">
+        <div class="field"><label for="source">Make it from</label>
+          <select id="source"><option value="file">An audio file</option><option value="engine">Engine generator</option><option value="horn">Horn generator</option><option value="siren">Siren generator</option><option value="beep">Reversing beep generator</option></select></div>
+        <div id="sourceOptions"></div>
+      </div>
+      <div class="panel">
+        <canvas id="wave" width="900" height="220" aria-label="Waveform"></canvas>
+        <div id="preview"></div>
+        <div class="field" style="margin-top:14px"><label for="soundName">Name</label><input type="text" id="soundName" value="MySound" maxlength="40" style="width:100%"></div>
+        <label class="choice"><input type="checkbox" id="useSound" checked><span>Use it in this vehicle</span></label>
+        <div class="line"><button class="main" id="saveSound" disabled>Save to project</button><button id="downloadSound" disabled>Download .h file</button><small id="soundSize"></small></div>
+      </div>
+    </div>
+    <p style="margin-top:14px"><small>Converter based on <a href="https://youtube.com/bitlunislab">bitluni</a>'s audio to header converter, modified by <a href="https://github.com/TheDIYGuy999/Rc_Engine_Sound_ESP32">TheDIYGuy999</a>.</small></p>
+  </section>
+
+  <section id="more">
+    <h2>More settings</h2>
+    <p class="soft">These need a new upload.</p>
+    <input type="search" id="settingSearch" placeholder="Search, for example battery or volume" aria-label="Search settings">
+    <div id="settingList"></div>
+  </section>
+</main>
+
+<dialog id="buildDialog">
+  <h2 id="buildTitle"></h2>
+  <p id="buildText"></p>
+  <progress id="buildProgress" max="100"></progress>
+  <details><summary>Details</summary><pre id="buildLog"></pre></details>
+  <div class="line" style="margin-top:14px"><button id="buildClose">Close</button></div>
+</dialog>
+<div id="message" role="status" hidden></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const RATE = 22050;
+let S = null; // State of the project files
+
+// Small helpers ------------------------------------------------------------------------------------------------------
+
+function el(tag, props = {}, ...children) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...children.filter(c => c != null));
+  return e;
+}
+
+let messageTimer;
+function message(text, bad) {
+  $("message").textContent = text;
+  $("message").className = bad ? "bad" : "";
+  $("message").hidden = false;
+  clearTimeout(messageTimer);
+  messageTimer = setTimeout(() => $("message").hidden = true, bad ? 9000 : 3000);
+}
+
+async function post(path, data = {}) {
+  let r;
+  try {
+    r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+  } catch {
+    throw new Error("The configurator was closed. Start it again with \"Start Configurator.bat\".");
+  }
+  const answer = await r.json();
+  if (answer.error) throw new Error(answer.error);
+  return answer.result;
+}
+
+// Changes to the project are done one after the other, because each one may move the lines in the files
+let queue = Promise.resolve();
+function change(action, render) {
+  queue = queue.then(async () => {
+    try {
+      await action();
+      localStorage.pending = "1";
+      message("Changed. Upload it to the car when you are ready.");
+    } catch (e) {
+      message(e.message, true);
+      render = renderAll;
+    }
+    await loadState();
+    (render || renderAll)();
+    renderHeader();
+  }).catch(e => message(e.message, true));
+  return queue;
+}
+
+async function loadState() {
+  const r = await fetch("/api/state");
+  const state = await r.json();
+  if (state.error) throw new Error(state.error);
+  S = state;
+}
+
+const readable = name => {
+  const t = name.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()
+    .replace(/\b(esc|rpm|led|v2|v8|sbus|usb|ch\d*)\b/g, m => m.toUpperCase()).replace(/ percentage/, " (%)");
+  return t[0].toUpperCase() + t.slice(1);
+};
+
+// Settings of the project files --------------------------------------------------------------------------------------
+
+function findSetting(file, name) {
+  return [...S.gamepad, ...S.remote, ...S.settings.flatMap(g => g.items)].find(s => s.file === file && s.name === name);
+}
+
+function edit(setting, values) {
+  return change(() => post("/api/edit", { ...findSetting(setting.file, setting.name), active: null, value: null, ...values }), () => {});
+}
+
+function settingInput(s) {
+  if (s.value === "true" || s.value === "false")
+    return el("input", { type: "checkbox", checked: s.value === "true", ariaLabel: s.name, onchange: e => edit(s, { value: String(e.target.checked) }) });
+  if (s.value == null)
+    return el("input", { type: "checkbox", checked: s.active, ariaLabel: s.name, onchange: e => edit(s, { active: e.target.checked }) });
+  if (s.value === "NONE")
+    return el("input", { type: "text", value: s.value, size: 6, ariaLabel: s.name, onchange: e => edit(s, { value: e.target.value.trim().toUpperCase() }) });
+  return el("input", { type: "number", step: "any", value: s.value, ariaLabel: s.name, onchange: e => e.target.value && edit(s, { value: e.target.value }) });
+}
+
+const settingRow = (s, label) => el("div", { className: "row" },
+  el("div", {}, label || readable(s.name), el("small", { textContent: s.help, title: s.name })), settingInput(s));
+
+// Header & upload ----------------------------------------------------------------------------------------------------
+
+function renderHeader() {
+  const v = S.vehicles.find(v => v.active);
+  $("carName").textContent = v ? v.help : S.vehicle;
+  $("pending").textContent = localStorage.pending ? "Your changes are not in the car yet" : "";
+  $("pending").className = "warn";
+  const selected = $("port").value || S.connected || localStorage.port;
+  $("port").replaceChildren(...(S.ports.length ? S.ports.map(p => el("option", { value: p.port, textContent: p.port, title: p.name })) : [el("option", { value: "", textContent: "No car found" })]));
+  if (S.ports.some(p => p.port === selected)) $("port").value = selected;
+}
+
+$("port").onfocus = async () => { await loadState(); renderHeader(); };
+$("port").onchange = () => localStorage.port = $("port").value;
+
+$("upload").onclick = async () => {
+  await queue;
+  await loadState();
+  renderHeader();
+  if (!$("port").value) return message("No car found. Connect it with a USB cable and switch it on.", true);
+  disconnected();
+  const log = $("buildLog");
+  log.textContent = "";
+  $("buildTitle").textContent = "Preparing the firmware…";
+  $("buildText").textContent = "This takes about a minute. Keep the USB cable connected.";
+  $("buildProgress").hidden = false;
+  $("buildProgress").removeAttribute("value");
+  $("buildClose").disabled = true;
+  $("buildDialog").showModal();
+  let ok = false, text = "";
+  try {
+    const r = await fetch("/api/build", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ upload: true, port: $("port").value }) });
+    const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+    for (let part; !(part = await reader.read()).done;) {
+      text += part.value;
+      log.textContent = text;
+      log.scrollTop = log.scrollHeight;
+      const percent = [...text.matchAll(/Writing at .*?\((\d+) ?%\)/g)].pop();
+      if (percent) {
+        $("buildTitle").textContent = "Uploading…";
+        $("buildProgress").value = +percent[1];
+      }
+    }
+    ok = text.trimEnd().endsWith("#OK");
+  } catch (e) { text += e.message; log.textContent = text; }
+  $("buildClose").disabled = false;
+  $("buildProgress").hidden = true;
+  if (ok) {
+    delete localStorage.pending;
+    renderHeader();
+    $("buildTitle").textContent = "Done";
+    $("buildText").textContent = "The car is restarting with your new settings.";
+    return;
+  }
+  const error = text.match(/(?:fatal )?error: .*/i) || text.match(/A fatal error occurred.*/);
+  $("buildTitle").textContent = "That didn't work";
+  $("buildText").textContent = /could not open port|Access is denied|PermissionError/i.test(text) ? "The USB port is used by another program. Close the serial monitor in VS Code and try again."
+    : /Failed to connect|No serial data/i.test(text) ? "The car didn't answer. Check the cable, or hold the BOOT button on the board while the upload starts."
+    : error ? error[0] : "Open the details to see what happened.";
+};
+$("buildClose").onclick = () => $("buildDialog").close();
+$("buildDialog").oncancel = e => { if ($("buildClose").disabled) e.preventDefault(); };
+
+// Vehicle ------------------------------------------------------------------------------------------------------------
+
+function renderVehicles() {
+  const search = $("vehicleSearch").value.toLowerCase().split(/\s+/);
+  const groups = new Map();
+  for (const v of S.vehicles) {
+    if (!search.every(w => (v.help + v.category + v.file).toLowerCase().includes(w))) continue;
+    if (!groups.has(v.category)) groups.set(v.category, []);
+    groups.get(v.category).push(v);
+  }
+  $("vehicleList").replaceChildren(...[...groups].flatMap(([category, list]) => [el("h3", { textContent: category }),
+    el("div", { className: "vehicles" }, ...list.map(v => {
+      const blocked = S.bluetooth && !v.bluetooth;
+      return el("button", { ariaPressed: v.active, disabled: blocked, onclick: () => v.active || change(() => post("/api/vehicle", { file: v.file })) },
+        v.help, el("small", { textContent: v.active ? "Selected" : blocked ? "Not possible with Bluetooth" : "" }));
+    }))]));
+  if (!groups.size) $("vehicleList").textContent = "No vehicle found.";
+}
+$("vehicleSearch").oninput = renderVehicles;
+
+// Remote -------------------------------------------------------------------------------------------------------------
+
+const PAD = { PAD_CROSS: "Cross", PAD_CIRCLE: "Circle", PAD_SQUARE: "Square", PAD_TRIANGLE: "Triangle", PAD_L1: "L1", PAD_R1: "R1", PAD_L3: "L3 (press left stick)", PAD_R3: "R3 (press right stick)",
+  PAD_SHARE: "Share / Select", PAD_OPTIONS: "Options / Start", PAD_UP: "D-pad up", PAD_DOWN: "D-pad down", PAD_LEFT: "D-pad left", PAD_RIGHT: "D-pad right", PAD_NONE: "Not used" };
+const REMOTE_LABELS = { EXPONENTIAL_THROTTLE: "Finer throttle at low speed", EXPONENTIAL_STEERING: "Finer steering around the centre", AUTO_LIGHTS: "Automatic lights", AUTO_ENGINE_ON_OFF: "Automatic engine start / stop", AUTO_INDICATORS: "Automatic indicators" };
+
+const select = (options, value, onchange, label) => {
+  const s = el("select", { ariaLabel: label || "", onchange: e => onchange(e.target.value) }, ...options.map(([v, t]) => el("option", { value: v, textContent: t })));
+  s.value = value;
+  return s;
+};
+const choiceRow = (group, label, empty) => {
+  const options = S.choices[group].map(o => [o.name, o.help || readable(o.name.replace("SERVOS_", "").replace("_COMMUNICATION", ""))]);
+  if (empty) options.push(["", empty]);
+  const active = S.choices[group].find(o => o.active);
+  return el("div", { className: "row" }, el("div", {}, label), select(options, active ? active.name : "", v => change(() => post("/api/choice", { group, name: v })), label));
+};
+
+function renderRemote() {
+  const type = (name, title, text) => el("label", { className: "choice" },
+    el("input", { type: "radio", name: "remoteType", checked: S.environment === name, onchange: () => change(() => post("/api/environment", { name })) }),
+    el("span", {}, title, el("br"), el("small", { textContent: text })));
+  $("remoteType").replaceChildren(type("bluetooth", "PlayStation controller", "DualShock 4 or DualShock 3, connected directly by Bluetooth"),
+    type("phone", "Phone", "With the free app \"Dabble\" for Android and iPhone, connected directly by Bluetooth"), type("esp32dev", "RC remote with receiver", "FlySky, FrSky, Graupner and others"));
+
+  const panels = [];
+  const phone = S.environment === "phone";
+  if (S.bluetooth) {
+    const used = S.gamepad.map(s => s.value).filter(v => v !== "PAD_NONE");
+    panels.push(el("div", { className: "panel" }, el("h3", { textContent: "Buttons" }),
+      el("p", { className: "soft", textContent: phone ? "In the app, connect to \"RC Car\" and open \"Gamepad\". Joystick up is throttle, down is brake and reverse. The app only has the buttons Cross, Circle, Square, Triangle, Select and Start." : "Throttle is R2, brake and reverse is L2, steering is the left stick." }),
+      ...S.gamepad.map(s => el("div", { className: "row" },
+        el("div", {}, s.help.replace(/ \(.*/, ""), el("small", { className: used.filter(v => v === s.value).length > 1 ? "warn" : "", textContent: used.filter(v => v === s.value).length > 1 ? "This button is used more than once" : (s.help.match(/\((.*)\)/) || [])[1] || "" })),
+        select(Object.entries(PAD), s.value, v => edit(s, { value: v }).then(renderRemote), s.help)))));
+  } else {
+    panels.push(el("div", { className: "panel" }, choiceRow("profile", "Remote"), choiceRow("protocol", "Receiver signal", "PWM (one wire per channel)")));
+  }
+  panels.push(el("div", { className: "panel" }, el("h3", { textContent: "Options" }), ...S.remote.map(s => settingRow(s, REMOTE_LABELS[s.name]))));
+  $("remoteOptions").replaceChildren(...panels);
+}
+
+// Adjust (live, via USB) ---------------------------------------------------------------------------------------------
+
+const percentOf255 = v => Math.round(v / 2.55) + " %";
+const LIVE = {
+  "Steering": { steerCenter: ["Centre", 5], steerLeft: ["Full left", 10], steerRight: ["Full right", 10] },
+  "Motor": { escSpan: ["Top speed", 50, v => Math.round(50000 / v) + " %", true], acceleration: ["Acceleration", 10, v => v + " %"], escPunch: ["Extra power when starting to move", 5], escReverse: ["Extra power in reverse", 5],
+    crawlerRamp: ["Softness in crawler mode", 1], dragBrake: ["Brake at standstill", 5, v => v + " %"], brakeMargin: ["Hold on slopes while braking", 2], motorFrequency: ["Motor frequency", 50, v => v + " Hz"] },
+  "Light brightness": { sideLight: ["Side lights", 5, percentOf255], rearLight: ["Tail lights", 5, percentOf255], reverseLight: ["Reversing lights", 5, percentOf255], fogLight: ["Fog lights", 5, percentOf255], cabLight: ["Cab lights", 5, percentOf255],
+    headParking: ["Headlights while parking", 1], rearParking: ["Tail lights while parking", 1] },
+  "Light options": { xenon: ["Xenon flash when switching on"], ledIndicators: ["LED indicators (no fading)"], swapIndicators: ["Swap left and right indicators"], sidemarkers: ["Indicators as side markers (US)"], fullBeam: ["Separate high beam lamp"], flashingBlue: ["Blue lights double flash"] },
+  "Gearbox and trailer servos": { gearServo1: ["Gear 1 / low range", 10], gearServo2: ["Gear 2 / high range", 10], gearServo3: ["Gear 3", 10], couplerLocked: ["Trailer coupler locked", 10], couplerOpen: ["Trailer coupler open", 10] },
+};
+let board = null, waiting = {}, sending = false;
+
+function sendLive(name, value) {
+  board[name][0] = value;
+  waiting[name] = value; // Only the latest position of a slider is sent
+  $("saveBoard").disabled = false;
+  if (sending) return sending;
+  return sending = (async () => {
+    try {
+      for (let names; (names = Object.keys(waiting)).length;) {
+        const n = names[0], v = waiting[n];
+        delete waiting[n];
+        await post("/api/board/set", { name: n, value: v });
+      }
+    } catch (e) {
+      message(e.message, true);
+      disconnected();
+    } finally { sending = false; waiting = {}; }
+  })();
+}
+
+function slider(name, [label, step, format, reversed]) {
+  const [value, min, max] = board[name];
+  if (!step) return el("label", { className: "choice" }, el("input", { type: "checkbox", checked: value, onchange: e => sendLive(name, +e.target.checked) }), el("span", { textContent: label }));
+  const show = format || String;
+  const out = el("output", { textContent: show(value) });
+  const turn = v => reversed ? min + max - v : v;
+  const input = el("input", { type: "range", min, max, step: 1, value: turn(value), ariaLabel: label });
+  const set = v => { input.value = v; out.textContent = show(turn(+input.value)); sendLive(name, turn(+input.value)); };
+  input.oninput = () => set(input.value);
+  const nudge = (sign, text) => el("button", { textContent: text, ariaLabel: label + " " + text, onclick: () => set(+input.value + sign * step) });
+  return el("div", { className: "slider" }, el("span", { textContent: label }), out, el("div", { className: "line" }, nudge(-1, "−"), input, nudge(1, "+")));
+}
+
+function renderLive() {
+  $("connect").textContent = board ? "Disconnect" : "Connect";
+  $("resetBoard").disabled = !board;
+  $("live").replaceChildren(...(!board ? [] : Object.entries(LIVE).map(([title, settings]) => el("div", { className: "panel" }, el("h3", { textContent: title }),
+    title === "Steering" ? el("p", { className: "soft", textContent: board.ready ? "Hold the stick fully left or right to check the end positions." : "The controller is not connected, so the wheels follow the sliders directly." }) : null,
+    ...Object.entries(settings).map(([name, s]) => slider(name, s)),
+    title === "Steering" ? el("button", { textContent: "Swap left and right", onclick: () => {
+      const [l, r] = [board.steerLeft[0], board.steerRight[0]];
+      sendLive("steerLeft", r); sendLive("steerRight", l); renderLive();
+    } }) : null))));
+}
+
+function disconnected() {
+  board = null;
+  $("saveBoard").disabled = true;
+  $("boardInfo").textContent = "";
+  renderLive();
+}
+
+$("connect").onclick = async () => {
+  if (board) { await post("/api/board/disconnect"); return disconnected(); }
+  await loadState();
+  renderHeader();
+  if (!$("port").value) return message("No car found. Connect it with a USB cable and switch it on.", true);
+  $("connect").disabled = true;
+  try {
+    board = await post("/api/board/connect", { port: $("port").value });
+    $("boardInfo").textContent = "Connected: " + board.vehicle;
+    renderLive();
+  } catch (e) { message(e.message, true); }
+  $("connect").disabled = false;
+};
+$("saveBoard").onclick = async () => {
+  try {
+    await sending;
+    await post("/api/board/save");
+    $("saveBoard").disabled = true;
+    message("Saved in the car.");
+  } catch (e) { message(e.message, true); }
+};
+$("resetBoard").onclick = async () => {
+  if (!confirm("Delete all adjustments saved in the car? It restarts with the defaults.")) return;
+  try {
+    await post("/api/board/reset");
+    await post("/api/board/disconnect");
+    disconnected();
+    message("The car restarts with the defaults. Connect again in a few seconds.");
+  } catch (e) { message(e.message, true); }
+};
+
+// Sounds of the vehicle ----------------------------------------------------------------------------------------------
+
+const TYPES = { idle: "Idle", rev: "Revving", start: "Engine start", knock: "Ignition knock", jakeBrake: "Jake brake", turbo: "Turbo", charger: "Supercharger", wastegate: "Blow-off valve", fan: "Cooling fan", horn: "Horn", siren: "Siren", brake: "Air brake",
+  parkingBrake: "Parking brake", shifting: "Gear shifting", sound1: "Extra sound", reversing: "Reversing beep", indicator: "Indicator", coupling: "Trailer coupling", uncoupling: "Trailer uncoupling", hydraulicPump: "Hydraulic pump", hydraulicFlow: "Hydraulic flow",
+  trackRattle: "Track rattle", trackRattle2: "Track rattle 2", bucketRattle: "Bucket rattle", tireSqueal: "Tyre squeal", outOfFuel: "Battery low message" };
+
+async function playFile(file) {
+  try {
+    const text = await (await fetch("/api/sound?file=" + encodeURIComponent(file))).text();
+    const rate = +(text.match(/ampleRate\s*=\s*(\d+)/) || [0, RATE])[1];
+    const numbers = text.slice(text.indexOf("{", text.search(/amples\s*\[/)) + 1).replace(/\/\/.*/g, "").match(/-?\d+/g);
+    play(Float32Array.from(numbers, n => n / 128), { rate });
+  } catch (e) { message("This sound can't be played: " + e.message, true); }
+}
+
+function renderSlots() {
+  const vehicle = S.settings.find(g => g.title === "This vehicle").items;
+  $("slots").replaceChildren(...S.vehicleSounds.map(slot => {
+    const volume = vehicle.find(s => s.name === (slot.type === "knock" ? "dieselKnock" : slot.type) + "VolumePercentage");
+    const options = S.sounds.filter(s => s.type === slot.type).map(s => [s.file, s.file.replace(/\.h$/, "") + (/dummy/i.test(s.file) ? " (silent)" : s.seconds > .5 ? " (" + s.seconds.toFixed(1) + " s)" : "")]);
+    return el("div", { className: "row slot" }, el("span", { textContent: TYPES[slot.type] || slot.type }),
+      select(options, slot.file, file => change(() => post("/api/sound/use", { file }), () => { renderSlots(); renderSettings(); }), TYPES[slot.type]),
+      el("button", { textContent: "Play", onclick: () => playFile(slot.file) }),
+      volume ? el("span", {}, el("input", { type: "number", min: 0, value: volume.value, ariaLabel: "Volume", onchange: e => e.target.value && edit(volume, { value: e.target.value }) }), " %") : el("span"));
+  }));
+}
+
+// Playing ------------------------------------------------------------------------------------------------------------
+
+let audio, playing = [];
+function stop() { playing.forEach(p => { try { p.stop(); } catch { } }); playing = []; }
+
+// Played with 8 bit, as in the car
+function play(samples, { rate = RATE, loop, seconds, gain = 1, speed = 1, keep, at = 0 } = {}) {
+  if (!keep) stop();
+  audio = audio || new AudioContext();
+  audio.resume();
+  const buffer = audio.createBuffer(1, samples.length, rate);
+  buffer.copyToChannel(Float32Array.from(samples, s => Math.round(s * 127) / 127), 0);
+  const source = audio.createBufferSource(), volume = audio.createGain();
+  source.buffer = buffer;
+  source.playbackRate.value = speed;
+  volume.gain.value = gain * .6;
+  source.connect(volume).connect(audio.destination);
+  if (loop) {
+    source.loop = true;
+    if (loop !== true) [source.loopStart, source.loopEnd] = loop.map(i => i / rate);
+  }
+  source.start(audio.currentTime + at);
+  if (seconds) setTimeout(() => source.loop = false, seconds * 1000);
+  playing.push(source);
+  return { source, volume };
+}
+
+// Converter ----------------------------------------------------------------------------------------------------------
+
+// Same output as "Audio2Header.html" (bitluni's style)
+function toHeader(samples, sampleRate, type, { normalize, removeNoiseFloor, loop } = {}) {
+  const snippet = type === "idle" ? "s" : type + "S";
+  let text = "const unsigned int " + snippet + "ampleRate = " + sampleRate + ";\r\n";
+  text += "const unsigned int " + snippet + "ampleCount = " + samples.length + ";\r\n";
+  if (type === "horn" || type === "siren") {
+    const [begin, end] = loop || [0, samples.length];
+    text += "#define " + type.toUpperCase() + "_LOOP\r\n";
+    text += "const unsigned int " + type + "LoopBegin = " + begin + "; // Adjust start of loop manually\r\n";
+    text += "const unsigned int " + type + "LoopEnd = " + end + "; // Adjust end of loop manually\r\n";
+  }
+  text += "const signed char " + snippet + "amples[] = {";
+  let max = 0;
+  if (normalize) for (const s of samples) max = Math.max(Math.abs(s), max);
+  if (max === 0) max = 1;
+  const parts = [];
+  for (let i = 0; i < samples.length; i++) {
+    let out = Math.round(samples[i] / max * 127);
+    if (removeNoiseFloor && out < 2 && out > -2) out = 0;
+    if ((i & 15) === 0) parts.push("//" + i + "\r\n");
+    parts.push(out + ", ");
+  }
+  return text + parts.join("") + "};\r\n";
+}
+
+async function decode(arrayBuffer) {
+  const buffer = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(arrayBuffer); // Converts to 22050 Hz as well
+  const samples = new Float32Array(buffer.length);
+  for (let c = 0; c < buffer.numberOfChannels; c++) buffer.getChannelData(c).forEach((v, i) => samples[i] += v / buffer.numberOfChannels);
+  return samples;
+}
+
+// Generators ---------------------------------------------------------------------------------------------------------
+
+function random(seed) { return () => ((seed = Math.imul(seed ^ seed >>> 15, 2246822519) + 0x6D2B79F5 | 0) >>> 0) / 4294967296; }
+
+function finish(samples, drive = 1, level = .9) {
+  const mean = samples.reduce((a, b) => a + b, 0) / samples.length;
+  let peak = 1e-9;
+  samples.forEach((s, i) => { samples[i] = s - mean; peak = Math.max(peak, Math.abs(samples[i])); });
+  let out = 0;
+  samples.forEach((s, i) => { samples[i] = Math.tanh(s / peak * drive); out = Math.max(out, Math.abs(samples[i])); });
+  return samples.map(s => s / out * level);
+}
+
+// One engine cycle (2 revolutions). Everything wraps around at the end, so it can be looped without a click
+function engineLoop({ cylinders, rpm, bass, rough, sharp }, revving) {
+  const n = Math.round(RATE * 120 / rpm), out = new Float32Array(n), r = random(cylinders * 7 + 3);
+  const f = (150 - bass) * (revving ? 1.35 : 1), decay = (revving ? 34 : 24) + sharp * .25;
+  for (let c = 0; c < cylinders; c++) {
+    const start = Math.round((c + (r() - .5) * .5 * rough / 100) * n / cylinders) + n;
+    const level = 1 - r() * .7 * rough / 100;
+    let noise = 0;
+    for (let i = 0; i < RATE * .3; i++) {
+      const t = i / RATE;
+      noise += (r() * 2 - 1 - noise) * (revving ? .45 : .25);
+      const body = Math.sin(2 * Math.PI * f * t) + .45 * Math.sin(2 * Math.PI * f * 2.13 * t) + sharp / 160 * Math.sin(2 * Math.PI * f * 4.7 * t);
+      out[(start + i) % n] += level * Math.min(1, t * 700) * (body * Math.exp(-decay * t) + noise * (sharp / 60 + (revving ? .6 : .2)) * Math.exp(-decay * 3 * t));
+    }
+  }
+  return finish(out, revving ? 2 + sharp / 40 : 1.3 + sharp / 80);
+}
+
+function engineKnock({ sharp }) {
+  const r = random(11);
+  return finish(Float32Array.from({ length: 420 }, (_, i) => {
+    const t = i / RATE;
+    return (Math.sin(2 * Math.PI * (300 + sharp * 6) * t) + (r() - .5) * 1.2) * Math.exp(-240 * t) * Math.min(1, t * 4000) * (1 - i / 420);
+  }));
+}
+
+function engineStart(p, idle) {
+  const out = [], r = random(5), crank = 1.1 * RATE, beat = 190 / 120 * p.cylinders; // Starter turns the engine with 190 rpm
+  let whine = 0;
+  for (let i = 0; i < crank; i++) {
+    const t = i / RATE, load = .5 + .5 * Math.cos(2 * Math.PI * beat * t);
+    whine += (330 - 60 * load) / RATE;
+    const fade = Math.min(1, t * 20, (crank - i) / RATE * 20);
+    out.push(fade * (.22 * (2 * (whine % 1) - 1) * (.5 + load / 2) + .3 * load * Math.sin(2 * Math.PI * 70 * t) + .06 * (r() - .5)));
+  }
+  // The engine fires up fast and settles to idle. It ends where the idle sound begins
+  let phase = 0;
+  const run = 1.1 * RATE;
+  for (let i = 0; i < run || Math.floor(phase / idle.length) === Math.floor((phase - 1) / idle.length); i++) {
+    const t = Math.min(1, i / run);
+    out.push(idle[Math.floor(phase) % idle.length] * Math.min(1, i / 600));
+    phase += 1 + 1.1 * Math.sin(Math.PI * Math.sqrt(t)) * (1 - t);
+  }
+  return Float32Array.from(out);
+}
+
+// The loop contains a whole number of waves of each tone (tones are multiples of 5 Hz)
+function horn(tones) {
+  const before = 2205, loop = 4410, after = 2205, n = before + loop + after;
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++)
+    for (const f of tones) for (let k = 1; k * f < 5000; k++) out[i] += Math.sin(2 * Math.PI * f * k * i / RATE) / k ** .9;
+  const fade = i => Math.min(1, i / 900, (n - i) / (after - 10));
+  return { samples: finish(out, 1.2).map((s, i) => s * fade(i)), loop: [before, before + loop] };
+}
+
+function siren(kind) {
+  const seconds = { wail: 4, yelp: .5, two: 1.5 }[kind], n = Math.round(seconds * RATE), after = 600;
+  const tone = i => kind === "two" ? (i < n / 2 ? 440 : 585) : 1000 - 420 * Math.cos(2 * Math.PI * i / n);
+  let waves = 0;
+  for (let i = 0; i < n; i++) waves += tone(i) / RATE;
+  const fit = Math.round(waves) / waves; // Ends with a complete wave, so it can be looped
+  const out = new Float32Array(n + after);
+  for (let i = 0, phase = 0; i < out.length; phase += tone(i % n) * fit / RATE, i++)
+    out[i] = (Math.sin(2 * Math.PI * phase) + .35 * Math.sin(6 * Math.PI * phase) + .15 * Math.sin(10 * Math.PI * phase)) * (i < n ? 1 : 1 - (i - n) / after) * .95;
+  return { samples: out, loop: [0, n] };
+}
+
+const beep = f => Float32Array.from({ length: RATE }, (_, i) => i < RATE / 2 ? .85 * Math.tanh(2 * Math.sin(2 * Math.PI * f * i / RATE)) * Math.min(1, i / 60, (RATE / 2 - i) / 60) : 0);
+
+// Sound maker --------------------------------------------------------------------------------------------------------
+
+let made = []; // [{type, samples, loop}]
+let source = null, trim = [0, 1]; // Audio file
+const engine = { cylinders: 8, rpm: 700, bass: 75, rough: 45, sharp: 35 };
+
+const range = (label, object, key, min, max, unit = "") => {
+  const out = el("output", { textContent: object[key] + unit });
+  return el("div", { className: "slider" }, el("span", { textContent: label }), out,
+    el("div", { className: "line" }, el("input", { type: "range", min, max, value: object[key], ariaLabel: label, oninput: e => { object[key] = +e.target.value; out.textContent = object[key] + unit; make(); } })));
+};
+
+function renderSource() {
+  stop();
+  const kind = $("source").value, box = $("sourceOptions");
+  if (kind === "file") {
+    const types = Object.entries(TYPES);
+    box.replaceChildren(
+      el("div", { className: "field" }, el("input", { type: "file", accept: "audio/*", ariaLabel: "Audio file", onchange: openFile })),
+      el("div", { className: "field" }, el("label", { textContent: "What is it for?" }), Object.assign(select(types, "idle", () => make(), "What is it for?"), { id: "soundType" })),
+      el("div", { id: "trimBox" }),
+      el("label", { className: "choice" }, el("input", { type: "checkbox", id: "normalize", onchange: make }), el("span", {}, "Make it as loud as possible")),
+      el("label", { className: "choice" }, el("input", { type: "checkbox", id: "removeNoise", onchange: make }), el("span", {}, "Remove noise in silent parts")));
+    renderTrim();
+  } else if (kind === "engine") {
+    $("soundName").value = "MyEngine";
+    box.replaceChildren(range("Cylinders", engine, "cylinders", 1, 12), range("Idle speed", engine, "rpm", 450, 1200, " rpm"), range("Bass", engine, "bass", 0, 100, " %"), range("Roughness", engine, "rough", 0, 100, " %"), range("Sharpness", engine, "sharp", 0, 100, " %"),
+      el("p", { className: "soft", textContent: "Makes four sounds which fit together: start, idle, revving and ignition knock." }));
+  } else if (kind === "horn") {
+    $("soundName").value = "MyHorn";
+    box.replaceChildren(Object.assign(select([["400,500", "Car"], ["160,200,240", "Truck"], ["310,370,415,495,625", "Train"]], "400,500", make, "Horn"), { id: "variant" }));
+  } else if (kind === "siren") {
+    $("soundName").value = "MySiren";
+    box.replaceChildren(Object.assign(select([["wail", "Wail (slow)"], ["yelp", "Yelp (fast)"], ["two", "Two tones (Europe)"]], "wail", make, "Siren"), { id: "variant" }));
+  } else {
+    $("soundName").value = "MyBeep";
+    box.replaceChildren(Object.assign(select([["1000", "Normal"], ["700", "Low"], ["1400", "High"]], "1000", make, "Beep"), { id: "variant" }));
+  }
+  make();
+}
+
+async function openFile(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    source = await decode(await file.arrayBuffer());
+    trim = [0, 1];
+    $("soundName").value = file.name.replace(/\.[^.]*$/, "").replace(/[^A-Za-z0-9_]/g, "").slice(0, 40) || "MySound";
+    renderTrim();
+    make();
+  } catch { message("This file can't be read. Please use a WAV or MP3 file.", true); }
+}
+
+function renderTrim() {
+  if (!source) return $("trimBox").replaceChildren();
+  const seconds = source.length / RATE;
+  const one = (label, k) => {
+    const out = el("output", { textContent: (trim[k] * seconds).toFixed(2) + " s" });
+    return el("div", { className: "slider" }, el("span", { textContent: label }), out, el("div", { className: "line" }, el("input", { type: "range", min: 0, max: 1, step: .0005, value: trim[k], ariaLabel: label, oninput: e => {
+      trim[k] = +e.target.value; out.textContent = (trim[k] * seconds).toFixed(2) + " s"; make();
+    } })));
+  };
+  $("trimBox").replaceChildren(one("Start", 0), one("End", 1));
+}
+
+function make() {
+  const kind = $("source").value;
+  if (kind === "file") {
+    const part = source && source.slice(Math.floor(trim[0] * source.length), Math.ceil(trim[1] * source.length));
+    made = part && part.length > 1 ? [{ type: $("soundType").value, samples: part, options: { normalize: $("normalize").checked, removeNoiseFloor: $("removeNoise").checked } }] : [];
+  } else if (kind === "engine") {
+    const idle = engineLoop(engine);
+    made = [{ type: "idle", samples: idle }, { type: "rev", samples: engineLoop(engine, true) }, { type: "start", samples: engineStart(engine, idle) }, { type: "knock", samples: engineKnock(engine) }];
+  } else if (kind === "horn") {
+    made = [{ type: "horn", ...horn($("variant").value.split(",").map(Number)) }];
+  } else if (kind === "siren") {
+    made = [{ type: "siren", ...siren($("variant").value) }];
+  } else {
+    made = [{ type: "reversing", samples: beep(+$("variant").value) }];
+  }
+  renderPreview();
+}
+
+let running = null; // Engine preview
+function renderPreview() {
+  const total = made.reduce((a, m) => a + m.samples.length, 0);
+  $("saveSound").disabled = $("downloadSound").disabled = !made.length;
+  $("soundSize").textContent = made.length ? Math.ceil(total / 1024) + " kB of the car's memory" : "";
+  const possible = made.some(m => S.vehicleSounds.some(s => s.type === m.type));
+  $("useSound").disabled = made.length > 0 && !possible;
+  draw();
+
+  const engineSound = $("source").value === "engine";
+  if (engineSound && running) { // Update the running engine while the sliders are moved
+    const gas = running.gas;
+    stop();
+    return startEngine(gas);
+  }
+  running = null;
+  if (!made.length) return $("preview").replaceChildren(el("small", { textContent: "Choose an audio file first." }));
+  if (!engineSound) {
+    const m = made[0];
+    return $("preview").replaceChildren(el("div", { className: "line" },
+      el("button", { textContent: "Play", onclick: () => play(gained(m), m.type === "horn" && m.loop ? { loop: m.loop, seconds: 1.2 } : { loop: m.type === "idle" || m.type === "rev" }) }), el("button", { textContent: "Stop", onclick: stop })));
+  }
+  const gas = el("input", { type: "range", min: 0, max: 100, value: 0, ariaLabel: "Throttle", oninput: e => setGas(+e.target.value) });
+  $("preview").replaceChildren(el("div", { className: "line" }, el("button", { textContent: "Start engine", onclick: () => { stop(); gas.value = 0; const s = made[2].samples; play(s); startEngine(0, s.length / RATE); } }),
+    el("button", { textContent: "Stop", onclick: () => { stop(); running = null; } })), el("div", { className: "slider", style: "margin-top:10px" }, el("span", { textContent: "Throttle" }), el("div", { className: "line" }, gas)));
+}
+
+function gained(m) {
+  if (!m.options || !m.options.normalize) return m.samples;
+  const max = m.samples.reduce((a, s) => Math.max(a, Math.abs(s)), 0) || 1;
+  return m.samples.map(s => s / max);
+}
+
+function startEngine(gas, at = 0) {
+  running = { idle: play(made[0].samples, { loop: true, keep: true, at }), rev: play(made[1].samples, { loop: true, keep: true, at }) };
+  setGas(gas);
+}
+function setGas(gas) { // Same mix of idle and revving sound as in the car
+  if (!running) return;
+  running.gas = gas;
+  const x = gas / 100;
+  running.idle.source.playbackRate.value = running.rev.source.playbackRate.value = 1 + 2.5 * x;
+  running.idle.volume.gain.value = .6 * (1 - x) * .9;
+  running.rev.volume.gain.value = .6 * (.1 + x * .9);
+}
+
+function draw() {
+  const c = $("wave"), g = c.getContext("2d"), m = made[0];
+  g.clearRect(0, 0, c.width, c.height);
+  if (!m) return;
+  g.fillStyle = getComputedStyle($("upload")).backgroundColor;
+  const s = gained(m), step = s.length / c.width;
+  for (let x = 0; x < c.width; x++) {
+    let low = 0, high = 0;
+    for (let i = Math.floor(x * step); i < Math.max((x + 1) * step, x * step + 1) && i < s.length; i++) { low = Math.min(low, s[i]); high = Math.max(high, s[i]); }
+    g.fillRect(x, c.height / 2 * (1 - high), 1, Math.max(1, (high - low) * c.height / 2));
+  }
+}
+
+function soundFiles() {
+  const name = $("soundName").value.trim();
+  if (!/^[A-Za-z0-9_]{1,40}$/.test(name)) throw new Error("Please use only letters, numbers and _ in the name.");
+  const suffix = { idle: "Idle", rev: "Rev", start: "Start", knock: "Knock" };
+  return made.map(m => ({ name: name + (made.length > 1 ? suffix[m.type] : "") + ".h", text: toHeader(m.samples, RATE, m.type, { ...m.options, loop: m.loop }) }));
+}
+
+$("saveSound").onclick = () => {
+  let data;
+  try { data = { files: soundFiles(), use: $("useSound").checked && !$("useSound").disabled, cylinders: $("source").value === "engine" ? engine.cylinders : null }; } catch (e) { return message(e.message, true); }
+  change(() => post("/api/sound/save", data), () => { renderSlots(); renderSettings(); });
+};
+$("downloadSound").onclick = () => {
+  try {
+    for (const f of soundFiles()) el("a", { download: f.name, href: URL.createObjectURL(new Blob([f.text], { type: "text/plain" })) }).click();
+  } catch (e) { message(e.message, true); }
+};
+$("source").onchange = renderSource;
+
+// More settings ------------------------------------------------------------------------------------------------------
+
+function renderSettings() {
+  const words = $("settingSearch").value.toLowerCase().split(/\s+/).filter(Boolean);
+  const open = new Set([...$("settingList").querySelectorAll("details[open]")].map(d => d.dataset.title));
+  const groups = S.settings.map(g => ({ title: g.title, items: g.items.filter(s => words.every(w => (s.name + readable(s.name) + s.help + g.title).toLowerCase().includes(w))) })).filter(g => g.items.length);
+  $("settingList").replaceChildren(...(words.length ? [] : [el("div", { className: "panel" }, choiceRow("servos", "Servo set-up of the chassis"))]), ...groups.map(g => {
+    const d = el("details", { className: "panel", open: words.length > 0 || open.has(g.title) }, el("summary", { textContent: g.title }), ...g.items.map(s => settingRow(s)));
+    d.dataset.title = g.title;
+    return d;
+  }));
+  if (!groups.length) $("settingList").textContent = "No setting found.";
+}
+$("settingSearch").oninput = renderSettings;
+
+// Pages --------------------------------------------------------------------------------------------------------------
+
+const TABS = { vehicle: "Vehicle", remote: "Remote", adjust: "Steering & adjustments", sounds: "Sounds", more: "More settings" };
+function show(tab) {
+  if (!TABS[tab]) tab = "vehicle";
+  for (const t in TABS) $(t).hidden = t !== tab;
+  for (const b of $("tabs").children) b.ariaSelected = b.dataset.tab === tab;
+  scrollTo(0, 0);
+  stop();
+  running = null;
+}
+for (const t in TABS) {
+  const b = el("button", { textContent: TABS[t], role: "tab", onclick: () => location.hash = "/" + t });
+  b.dataset.tab = t;
+  $("tabs").append(b);
+}
+onhashchange = () => show(location.hash.slice(2));
+
+function renderAll() {
+  renderHeader();
+  renderVehicles();
+  renderRemote();
+  renderSlots();
+  renderSettings();
+}
+
+show(location.hash.slice(2));
+loadState().then(() => { renderAll(); renderLive(); renderSource(); }).catch(e => message(e.message, true));
+</script>
+</body>
+</html>

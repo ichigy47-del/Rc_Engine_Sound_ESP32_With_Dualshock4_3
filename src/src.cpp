@@ -86,6 +86,12 @@ char codeVersion[] = "9.15.0-b8"; // Software revision.
 #include "src/curves.h"    // Nonlinear throttle curve arrays
 #include "src/helper.h"    // Various stuff
 #include "src/dashboard.h" // For LCD dashboard. See: https://github.com/Gamadril/Rc_Engine_Sound_ESP32
+#if defined BLUETOOTH_COMMUNICATION
+#include "src/bluetoothGamepad.h" // For DualShock 3 & 4 gamepads
+#if defined TRACKED_MODE || defined EXCAVATOR_MODE || defined LOADER_MODE || defined CRANE_MODE || defined AIRPLANE_MODE
+#error "The Bluetooth gamepad controls are made for wheeled vehicles, see src/src/bluetoothGamepad.cpp"
+#endif
+#endif
 #include "src/SUMD.h"      // For Graupner SUMD interface. See: https://github.com/Gamadril/Rc_Engine_Sound_ESP32
 #if defined EMBEDDED_SBUS
 #include "src/sbus.h" // For SBUS interface
@@ -106,6 +112,7 @@ char codeVersion[] = "9.15.0-b8"; // Software revision.
 
 // Forward declare functions
 void Task1code(void *parameters);
+void readBluetoothCommands();
 void readSbusCommands();
 void readIbusCommands();
 void readSumdCommands();
@@ -119,6 +126,7 @@ void eepromDebugRead();
 void eepromRead();
 void eepromInit();
 void serialInterface();
+void loadLiveSettings();
 void webInterface();
 
 // The following tasks are only required for Arduino IDE! ----
@@ -308,6 +316,15 @@ uint32_t maxPwmRpmPercentage = 390; // Limit required to prevent controller from
 #define NUM_OF_PPM_AVG 1                       // Number of averaging passes (usually one, more will be slow)
 volatile int ppmInp[NUM_OF_PPM_CHL + 1] = {0}; // Input values
 volatile int ppmBuf[16] = {0};
+// Silences -Wunused-variable for variables that are only used when an optional feature is enabled in the config
+#define MAYBE_UNUSED __attribute__((unused))
+
+// Bounds-safe PPM channel read. Channels not assigned in the config (macro value 0) return centre (1500 us)
+// instead of reading ppmBuf[-1].
+static inline int ppmChannel(int ch)
+{
+  return (ch >= 1 && ch <= 16) ? ppmBuf[ch - 1] : 1500;
+}
 volatile byte counter = NUM_OF_PPM_CHL;
 volatile byte average = NUM_OF_PPM_AVG;
 volatile boolean ready = false;
@@ -328,6 +345,10 @@ std::array<int16_t, bfs::SbusRx::NUM_CH()> SBUSchannels;
 #endif // -----------------------------------------------
 bool sbusInit;
 uint32_t maxSbusRpmPercentage = 300; // Limit required to prevent controller from crashing @ high engine RPM was 390
+
+// Bluetooth gamepad variables
+bool gamepadInit;
+uint32_t maxBluetoothRpmPercentage = 300; // Limit required to prevent controller from crashing @ high engine RPM
 
 // SUMD signal processing variables
 HardwareSerial serial(2);
@@ -704,9 +725,9 @@ void IRAM_ATTR variablePlaybackTimer()
   static uint32_t curFanSample = 0;             // Index of currently loaded fan sample
   static uint32_t curChargerSample = 0;         // Index of currently loaded charger sample
   static uint32_t curStartSample = 0;           // Index of currently loaded start sample
-  static uint32_t curJakeBrakeSample = 0;       // Index of currently loaded jake brake sample
-  static uint32_t curHydraulicPumpSample = 0;   // Index of currently loaded hydraulic pump sample
-  static uint32_t curTrackRattleSample = 0;     // Index of currently loaded train track rattle sample
+  static uint32_t curJakeBrakeSample MAYBE_UNUSED = 0;       // Index of currently loaded jake brake sample
+  static uint32_t curHydraulicPumpSample MAYBE_UNUSED = 0;   // Index of currently loaded hydraulic pump sample
+  static uint32_t curTrackRattleSample MAYBE_UNUSED = 0;     // Index of currently loaded train track rattle sample
   static uint32_t lastDieselKnockSample = 0;    // Index of last Diesel knock sample
   static uint16_t attenuator = 0;               // Used for volume adjustment during engine switch off
   static uint16_t speedPercentage = 0;          // slows the engine down during shutdown
@@ -986,14 +1007,14 @@ void IRAM_ATTR fixedPlaybackTimer()
   static uint32_t curParkingBrakeSample = 0;                    // Index of currently loaded brake sound sample
   static uint32_t curShiftingSample = 0;                        // Index of currently loaded shifting sample
   static uint32_t curDieselKnockSample = 0;                     // Index of currently loaded Diesel knock sample
-  static uint32_t curCouplingSample = 0;                        // Index of currently loaded trailer coupling sample
-  static uint32_t curUncouplingSample = 0;                      // Index of currently loaded trailer uncoupling sample
-  static uint32_t curHydraulicFlowSample = 0;                   // Index of currently loaded hydraulic flow sample
-  static uint32_t curTrackRattleSample = 0;                     // Index of currently loaded track rattle sample
-  static uint32_t curTrackRattle2Sample = 0;                    // Index of currently loaded track rattle 2 sample
-  static uint32_t curBucketRattleSample = 0;                    // Index of currently loaded bucket rattle sample
-  static uint32_t curTireSquealSample = 0;                      // Index of currently loaded tire squeal sample
-  static uint32_t curOutOfFuelSample = 0;                       // Index of currently loaded out of fuel sample
+  static uint32_t curCouplingSample MAYBE_UNUSED = 0;                        // Index of currently loaded trailer coupling sample
+  static uint32_t curUncouplingSample MAYBE_UNUSED = 0;                      // Index of currently loaded trailer uncoupling sample
+  static uint32_t curHydraulicFlowSample MAYBE_UNUSED = 0;                   // Index of currently loaded hydraulic flow sample
+  static uint32_t curTrackRattleSample MAYBE_UNUSED = 0;                     // Index of currently loaded track rattle sample
+  static uint32_t curTrackRattle2Sample MAYBE_UNUSED = 0;                    // Index of currently loaded track rattle 2 sample
+  static uint32_t curBucketRattleSample MAYBE_UNUSED = 0;                    // Index of currently loaded bucket rattle sample
+  static uint32_t curTireSquealSample MAYBE_UNUSED = 0;                      // Index of currently loaded tire squeal sample
+  static uint32_t curOutOfFuelSample MAYBE_UNUSED = 0;                       // Index of currently loaded out of fuel sample
   static int32_t a, a1, a2 = 0;                                 // Input signals "a" for mixer
   static int32_t b, b0, b1, b2, b3, b4, b5, b6, b7, b8, b9 = 0; // Input signals "b" for mixer
   static int32_t c, c1, c2, c3, c4 = 0;                         // Input signals "c" for mixer
@@ -1462,7 +1483,7 @@ void IRAM_ATTR fixedPlaybackTimer()
 //
 
 // Reference https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/peripherals/rmt.html?highlight=rmt
-static void IRAM_ATTR rmt_isr_handler(void *arg)
+static void MAYBE_UNUSED IRAM_ATTR rmt_isr_handler(void *arg)
 {
   // Get RMT interrupt status register (compatible with all ESP32 platform versions)
   uint32_t intr_st = RMT.int_st.val;
@@ -1967,7 +1988,7 @@ void setup()
   for (uint8_t coreNum = 0; coreNum < 2; coreNum++)
   {
     uint8_t resetReason = rtc_get_reset_reason(coreNum);
-    if (resetReason <= (sizeof(RESET_REASONS) / sizeof(RESET_REASONS[0])))
+    if (resetReason > 0 && resetReason <= (sizeof(RESET_REASONS) / sizeof(RESET_REASONS[0])))
     {
       Serial.printf("Core %i reset reason: %i: %s\n", coreNum, rtc_get_reset_reason(coreNum), RESET_REASONS[resetReason - 1]);
     }
@@ -1976,6 +1997,7 @@ void setup()
 
   // Eeprom Setup
   setupEeprom();
+  loadLiveSettings(); // Settings saved by the configurator (see "src/serialInterface.h")
 
 #if defined BATTERY_PROTECTION
   Serial.printf("Battery protection calibration data: ----\n");
@@ -2061,7 +2083,13 @@ void setup()
   indicatorL.on();
   indicatorR.on();
 
-#if defined SBUS_COMMUNICATION // SBUS ----
+#if defined BLUETOOTH_COMMUNICATION // Bluetooth gamepad ----
+  if (MAX_RPM_PERCENTAGE > maxBluetoothRpmPercentage)
+    MAX_RPM_PERCENTAGE = maxBluetoothRpmPercentage; // Limit RPM range
+  gamepadBegin();                                   // begin Bluetooth communication with DualShock 3 or 4
+  setupMcpwm();                                     // mcpwm servo output setup
+
+#elif defined SBUS_COMMUNICATION // SBUS ----
   if (MAX_RPM_PERCENTAGE > maxSbusRpmPercentage)
     MAX_RPM_PERCENTAGE = maxSbusRpmPercentage;                // Limit RPM range
   sBus.begin(COMMAND_RX, COMMAND_TX, sbusInverted, sbusBaud); // begin SBUS communication with compatible receivers
@@ -2187,7 +2215,23 @@ void setup()
     ;
 
   // Read RC signals for the first time (used for offset calculations)
-#if defined SBUS_COMMUNICATION
+#if defined BLUETOOTH_COMMUNICATION
+  gamepadInit = false;
+#if not defined PHONE_APP
+  Serial.printf("Waiting for Bluetooth gamepad (DualShock 4: hold SHARE + PS for pairing, if already paired: PS) ...\n");
+#endif
+  while (!gamepadInit)
+  {
+    readBluetoothCommands();
+    indicatorL.flash(70, 75, 500, 3); // Show 3 fast flashes on indicators!
+    indicatorR.flash(70, 75, 500, 3);
+    serialInterface();
+    webInterface();
+    rtc_wdt_feed(); // Feed watchdog timer
+  }
+  Serial.printf("... Bluetooth gamepad initialization succesful!\n");
+
+#elif defined SBUS_COMMUNICATION
   sbusInit = false;
   Serial.printf("Initializing SBUS (sbusInverted = %s, needs to be true for most standard radios) ...\n", sbusInverted ? "true" : "false");
   Serial.printf("(Make sure radio and receiver are connected, turned on, bound and configured for SBUS output.)\n");
@@ -2365,14 +2409,14 @@ void readPpmCommands()
 
   // NOTE: 8 channels is the maximum of this protocol!
 
-  pulseWidthRaw[1] = ppmBuf[STEERING - 1];   // CH1 steering
-  pulseWidthRaw[2] = ppmBuf[GEARBOX - 1];    // CH2 3 position switch for gearbox (left throttle in tracked mode)
-  pulseWidthRaw[3] = ppmBuf[THROTTLE - 1];   // CH3 throttle & brake
-  pulseWidthRaw[4] = ppmBuf[HORN - 1];       // CH5 jake brake, high / low beam, headlight flasher, engine on / off
-  pulseWidthRaw[5] = ppmBuf[FUNCTION_R - 1]; // CH5 jake brake, high / low beam, headlight flasher, engine on / off
-  pulseWidthRaw[6] = ppmBuf[FUNCTION_L - 1]; // CH6 indicators, hazards
-  pulseWidthRaw[7] = ppmBuf[POT2 - 1];       // CH7 pot 2
-  pulseWidthRaw[8] = ppmBuf[MODE1 - 1];      // CH8 mode 1 switch
+  pulseWidthRaw[1] = ppmChannel(STEERING);   // CH1 steering
+  pulseWidthRaw[2] = ppmChannel(GEARBOX);    // CH2 3 position switch for gearbox (left throttle in tracked mode)
+  pulseWidthRaw[3] = ppmChannel(THROTTLE);   // CH3 throttle & brake
+  pulseWidthRaw[4] = ppmChannel(HORN);       // CH5 jake brake, high / low beam, headlight flasher, engine on / off
+  pulseWidthRaw[5] = ppmChannel(FUNCTION_R); // CH5 jake brake, high / low beam, headlight flasher, engine on / off
+  pulseWidthRaw[6] = ppmChannel(FUNCTION_L); // CH6 indicators, hazards
+  pulseWidthRaw[7] = ppmChannel(POT2);       // CH7 pot 2
+  pulseWidthRaw[8] = ppmChannel(MODE1);      // CH8 mode 1 switch
 
   // Normalize, auto zero and reverse channels
   processRawChannels();
@@ -2380,6 +2424,30 @@ void readPpmCommands()
   // Failsafe for RC signals
   failSafe = (pulseWidthRaw[3] < 500 || pulseWidthRaw[3] > 2500);
   failsafeRcSignals();
+}
+
+//
+// =======================================================================================================
+// READ BLUETOOTH GAMEPAD SIGNALS (button assignment see "src/bluetoothGamepad.cpp")
+// =======================================================================================================
+//
+
+void readBluetoothCommands()
+{
+#if defined BLUETOOTH_COMMUNICATION
+  failSafe = !gamepadRead(pulseWidthRaw);
+  if (!failSafe)
+    gamepadInit = true;
+
+  if (gamepadInit)
+  {
+    // Normalize, auto zero and reverse channels
+    processRawChannels();
+
+    // Failsafe for RC signals
+    failsafeRcSignals();
+  }
+#endif
 }
 
 //
@@ -2911,9 +2979,9 @@ void mcpwmOutput()
 
     // Winch CH3 **********************
 #if defined NO_WINCH_DELAY
-    uint16_t winchDelayTarget = 0; // Servo signal for winch is changed immediately
+    uint16_t winchDelayTarget MAYBE_UNUSED = 0; // Servo signal for winch is changed immediately
 #else
-    uint16_t winchDelayTarget = 6000; // Servo signal for winch is changed slowly (12000)
+    uint16_t winchDelayTarget MAYBE_UNUSED = 6000; // Servo signal for winch is changed slowly (12000)
 #endif
 
 #if defined MODE2_WINCH
@@ -2980,7 +3048,7 @@ void mcpwmOutput()
     }
 
     // Switching modes
-    static uint16_t beaconServoMicros;
+    static uint16_t beaconServoMicros MAYBE_UNUSED;
     static bool lockRotating, lockOff;
     if (blueLightInit)
     {
@@ -3025,7 +3093,7 @@ void mcpwmOutput()
   }
 
   // Print servo signal debug infos **********************
-  static unsigned long printServoMillis;
+  static unsigned long printServoMillis MAYBE_UNUSED;
 #ifdef SERVO_DEBUG // can slow down the playback loop!
   if (millis() - printServoMillis > 1000)
   { // Every 1000ms
@@ -3493,6 +3561,7 @@ void eepromRead()
   cabLightsBrightness = EEPROM.readUShort(adr_eprom_cabLightBrightness);                // Cab lights brightness usually 255
   rearlightParkingBrightness = EEPROM.readUShort(adr_eprom_tailLightParkingBrightness); // Taillight brightness, if sidelights only are on. 3 - 5, 0 for US mode
   headlightParkingBrightness = EEPROM.readUShort(adr_eprom_headLightParkingBrightness); // Headlight brightness, if sidelights only are on. 3 - 5, 0 for US mode
+  rearlightDimmedBrightness = EEPROM.readUShort(adr_eprom_rearLightDimmedBrightness);   // Taillight brightness, if not braking. About 30
   sideLightsBrightness = EEPROM.readUShort(adr_eprom_sideLightBrightness);              // Sidelights brightness about 100 - 200
   reversingLightBrightness = EEPROM.readUShort(adr_eprom_reversingLightBrightness);     // Reversing lights brightness about 140
   fogLightBrightness = EEPROM.readUShort(adr_eprom_fogLightBrightness);                 // Fog lights brightness about 200
@@ -3710,7 +3779,6 @@ void mapThrottle()
 
   // As a base for some calculations below, fade the current throttle to make it more natural
   static unsigned long throttleFaderMicros;
-  static boolean blowoffLock;
   if (micros() - throttleFaderMicros > 500)
   { // Every 0.5ms
     throttleFaderMicros = micros();
@@ -3809,7 +3877,6 @@ void mapThrottle()
 
   // Tire squealing ----
   uint8_t steeringAngle = 0;
-  uint8_t brakeSquealVolume = 0;
 
   // Cornering squealing
   if (pulseWidth[1] < 1500)
@@ -3846,7 +3913,7 @@ void engineMassSimulation()
   uint16_t converterSlip;
   static unsigned long throtMillis;
   static unsigned long wastegateMillis;
-  static unsigned long blowoffMillis;
+  static unsigned long blowoffMillis MAYBE_UNUSED;
   uint8_t timeBase;
 
 #ifdef SUPER_SLOW
@@ -4290,7 +4357,7 @@ void led()
     indicatorOffBrightness = 0;
   }
 
-  if (!hazard && !unlock5thWheel && !batteryProtection && hazardsWhile5thWheelUnlocked || !hazard && !batteryProtection && !hazardsWhile5thWheelUnlocked)
+  if ((!hazard && !unlock5thWheel && !batteryProtection && hazardsWhile5thWheelUnlocked) || (!hazard && !batteryProtection && !hazardsWhile5thWheelUnlocked))
   {
     // L indicator ***************************************************************************
     if (indicatorLon)
@@ -4530,11 +4597,11 @@ void gearboxDetection()
 
   static uint8_t previousGear = 1;
   static bool previousReverse;
-  static bool sequentialLock;
+  static bool sequentialLock MAYBE_UNUSED;
   static bool overdrive = false;
   static unsigned long upShiftingMillis;
   static unsigned long downShiftingMillis;
-  static unsigned long lastShiftingMillis; // This timer is used to prevent transmission from oscillating!
+  static unsigned long lastShiftingMillis MAYBE_UNUSED; // This timer is used to prevent transmission from oscillating!
 
 #if defined TRACKED_MODE or defined STEAM_LOCOMOTIVE_MODE // CH2 is used for left throttle in TRACKED_MODE --------------------------------
   selectedGear = 2;
@@ -4763,7 +4830,7 @@ static uint16_t escPulseWidthOut = 1500;
 static uint16_t escSignal = 1500;
 static uint8_t motorDriverDuty = 0;
 static unsigned long escMillis;
-static unsigned long lastStateTime;
+static unsigned long lastStateTime MAYBE_UNUSED;
 // static int8_t pulse; // -1 = reverse, 0 = neutral, 1 = forward
 // static int8_t escPulse; // -1 = reverse, 0 = neutral, 1 = forward
 static int8_t driveRampRate;
@@ -5778,7 +5845,6 @@ void updateDashboard()
   static bool startAnimationFinished = false;
 
   static uint16_t rpmNeedle = 0;
-  static uint16_t speedNeedle = 0;
   static uint16_t fuelNeedle = 0;
   static uint16_t adblueNeedle = 0;
 
@@ -6645,7 +6711,11 @@ void trailerControl()
 void loop()
 {
 
-#if defined SBUS_COMMUNICATION
+#if defined BLUETOOTH_COMMUNICATION
+  readBluetoothCommands(); // DualShock 3 or 4 gamepad
+  mcpwmOutput();           // PWM servo signal output
+
+#elif defined SBUS_COMMUNICATION
   readSbusCommands(); // SBUS communication (pin 36)
   mcpwmOutput();      // PWM servo signal output
 

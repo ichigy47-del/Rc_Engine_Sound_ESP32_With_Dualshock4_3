@@ -46,6 +46,31 @@ uint16_t sbusFailsafeTimeout = 102; // Failsafe is triggered after this timeout 
 // PPM communication (RX header, 8 channels, working fine, but channel signals are a bit jittery) --------
 // #define PPM_COMMUNICATION // control signals are coming in via the PPM interface (comment it out for classic PWM RC signals)
 
+// Bluetooth gamepad communication (DualShock 3 & 4, no receiver required) --------
+// Don't define it here! It is enabled by building the "bluetooth" environment in platformio.ini. The settings above are ignored in this case
+#ifdef BLUETOOTH_COMMUNICATION
+#undef SBUS_COMMUNICATION
+#undef IBUS_COMMUNICATION
+#undef SUMD_COMMUNICATION
+#undef PPM_COMMUNICATION
+#undef FLYSKY_FS_I6S
+#undef FLYSKY_FS_I6S_DOZER
+#undef FLYSKY_FS_I6S_EXCAVATOR
+#undef FLYSKY_FS_I6S_EXCAVATOR_TEST
+#undef FLYSKY_FS_I6S_HORN_CH9
+#undef FLYSKY_FS_I6S_LOADER
+#undef FLYSKY_FS_I6X
+#undef FLYSKY_GT5
+#undef FRSKY_TANDEM_CRANE
+#undef FRSKY_TANDEM_EXCAVATOR
+#undef FRSKY_TANDEM_HARMONY_LOADER
+#undef GRAUPNER_MZ_12
+#undef MICRO_RC
+#undef MICRO_RC_STICK
+#undef RGT_EX86100
+#undef WB_EXCAVATOR
+#endif
+
 // CHANNEL LINEARITY SETTINGS  ****************************************************************************************************************
 // Note: avoid these options for excavators!
  #define EXPONENTIAL_THROTTLE // Exponential throttle curve. Ideal for enhanced slow speed control in crawlers
@@ -90,6 +115,83 @@ uint16_t sbusFailsafeTimeout = 102; // Failsafe is triggered after this timeout 
 //
 // (3) Now switch to "Sport" and set the "Rate" of "Ch2" from 100 to 75.
 // Do the exact same thing for "Ch4", but don't change "Ch1" (this one should still be 100 in both modes)!
+
+// Bluetooth gamepad configuration profile (DualShock 3 & 4) --------------------------------------------------------------------------------------
+#ifdef BLUETOOTH_COMMUNICATION
+
+// The buttons are assigned in "src/bluetoothGamepad.cpp". These channel numbers are not used in Bluetooth mode, don't change them
+#define STEERING 1
+#define GEARBOX 2
+#define THROTTLE 3
+#define HORN 4
+#define FUNCTION_R 5
+#define FUNCTION_L 6
+#define POT2 7
+#define MODE1 8
+#define MODE2 9
+#define MOMENTARY1 10
+#define HAZARDS 11
+#define INDICATOR_LEFT 12
+#define INDICATOR_RIGHT 13
+#define CH_14 14
+#define CH_15 15
+#define CH_16 16
+
+// Channels reversed or not
+boolean channelReversed[17] = {
+    false, // CH0 (unused)
+    false, // CH1
+    false, // CH2
+    false, // CH3
+    false, // CH4
+    false, // CH5
+    false, // CH6
+    false, // CH7
+    false, // CH8
+    false, // CH9
+    false, // CH10
+    false, // CH11
+    false, // CH12
+    false, // CH13
+    false, // CH14
+    false, // CH15
+    false  // CH16
+};
+
+// Channels auto zero adjustment or not (not required, the gamepad signals are already centered)
+boolean channelAutoZero[17] = {
+    false, // CH0 (unused)
+    false, // CH1
+    false, // CH2
+    false, // CH3
+    false, // CH4
+    false, // CH5
+    false, // CH6
+    false, // CH7
+    false, // CH8
+    false, // CH9
+    false, // CH10
+    false, // CH11
+    false, // CH12
+    false, // CH13
+    false, // CH14
+    false, // CH15
+    false  // CH16
+};
+
+// Channels signal range calibration -----
+const uint16_t pulseNeutral = 30;
+const uint16_t pulseSpan = 480;
+
+// Automatic or manual modes -----
+#define AUTO_LIGHTS
+#define AUTO_ENGINE_ON_OFF
+#define AUTO_INDICATORS
+
+// SBUS mode ----
+boolean sbusInverted = true; // not used in Bluetooth mode
+
+#endif
 
 // Flysky FS-i6X remote configuration profile ---------------------------------------------------------------------------------------------------
 #ifdef FLYSKY_FS_I6X
@@ -396,9 +498,9 @@ const uint16_t pulseNeutral = 30;
 const uint16_t pulseSpan = 480;
 
 // Automatic or manual modes -----
-// #define AUTO_LIGHTS
-// #define AUTO_ENGINE_ON_OFF
-// #define AUTO_INDICATORS
+ #define AUTO_LIGHTS
+ #define AUTO_ENGINE_ON_OFF
+ #define AUTO_INDICATORS
 
 // SBUS mode ----
 boolean sbusInverted = true; // true = standard (non inverted) SBUS signal
